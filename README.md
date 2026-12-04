@@ -28,9 +28,11 @@ and no `BSEE_SCIM_*` setting other than the fixed `BSEE_SCIM_SERVER_HTTP_PORT` i
 `oidc.scim.enabled` is the YAML boolean `true`; any such setting makes the environment the only SCIM source.
 An enabled SCIM block requires `oidc.scimClaim` (normally `sub`, matched exactly to the SCIM `userName`),
 `bearerTokenSecretRef: {name, key}` and an explicit boolean `useTls`. The bearer token is mounted from the
-Secret into web only. Leave `port` unset on SaaS, where the SCIM port is fixed and a conflicting value is
-rejected. `certificate.name` and `certificate.secretRef: {name, base64Key, passwordKey}` are only needed
-when DAST serves its own SCIM certificate.
+Secret into web only. On these hosted (SaaS) environments set `useTls: false`, because TLS is terminated
+upstream and the application rejects SCIM TLS when hosted, and leave `port` and `certificate` unset; the
+SCIM port is fixed and a conflicting value is rejected. The `certificate.name` and
+`certificate.secretRef: {name, base64Key, passwordKey}` values only pass through DAST's own SCIM certificate
+settings and are not a supported hosted configuration.
 
 Raw client secrets and SCIM tokens or certificates belong in neither values nor ConfigMaps. The platform operator owns secure
 Secret creation, rotation, restart after rotation, and cleanup for each instance namespace.
