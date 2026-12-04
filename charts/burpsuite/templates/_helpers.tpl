@@ -26,7 +26,9 @@ Create a default fully qualified enterprise app name.
 {{- end -}}
 
 {{- define "burpsuite.enterprise.image" -}}
-{{- if .Values.enterprise.image.sha256 -}}
+{{- if include "burpsuite.fencedStandby.enabled" . -}}
+{{- include "burpsuite.fencedStandby.image" (list . "enterprise") -}}
+{{- else if .Values.enterprise.image.sha256 -}}
 {{- printf "%s/%s:%s@sha256:%s" (.Values.enterprise.image.registry | default .Values.global.image.registry) .Values.enterprise.image.repository (include "burpsuite.enterprise.version" .) (trimPrefix "sha256:" .Values.enterprise.image.sha256) }}
 {{- else -}}
 {{- printf "%s/%s:%s" (.Values.enterprise.image.registry | default .Values.global.image.registry) .Values.enterprise.image.repository (include "burpsuite.enterprise.version" .) }}
@@ -38,7 +40,9 @@ Create a default fully qualified enterprise app name.
 {{- end -}}
 
 {{- define "burpsuite.web.image" -}}
-{{- if .Values.web.image.sha256 -}}
+{{- if include "burpsuite.fencedStandby.enabled" . -}}
+{{- include "burpsuite.fencedStandby.image" (list . "web") -}}
+{{- else if .Values.web.image.sha256 -}}
 {{- printf "%s/%s:%s@sha256:%s" (.Values.web.image.registry | default .Values.global.image.registry) .Values.web.image.repository (include "burpsuite.web.version" .) (trimPrefix "sha256:" .Values.web.image.sha256) }}
 {{- else -}}
 {{- printf "%s/%s:%s" (.Values.web.image.registry | default .Values.global.image.registry) .Values.web.image.repository (include "burpsuite.web.version" .) }}
@@ -103,6 +107,91 @@ Pod labels
 {{ include "burpsuite.selectorLabels" . }}
 app.kubernetes.io/version: {{ (include "burpsuite.enterprise.version" .) | replace "+" "_" | trunc 63 | trimSuffix "-" | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
+"true" when the fenced standby is on, else empty. Tolerates a null fencedStandby key.
+*/}}
+{{- define "burpsuite.fencedStandby.enabled" -}}
+{{- if (.Values.fencedStandby | default dict).enabled }}true{{ end -}}
+{{- end }}
+
+{{/*
+The image built with the lease gate for one container, from fencedStandby.image. Fails unless it is pinned to
+a digest. Usage: include "burpsuite.fencedStandby.image" (list . "enterprise")
+*/}}
+{{- define "burpsuite.fencedStandby.image" -}}
+{{- $context := index . 0 -}}
+{{- $container := index . 1 -}}
+{{- $ref := get ($context.Values.fencedStandby.image | default dict) $container | default "" | toString -}}
+{{- if not (regexMatch "^[^@[:space:]]+@sha256:[0-9a-f]{64}$" $ref) -}}
+{{- fail (printf "fencedStandby.image.%s must be the %s image built with the lease gate, pinned to a digest (<image>@sha256:<digest>), got %q" $container $container $ref) -}}
+{{- end -}}
+{{- $ref -}}
+{{- end }}
+
+{{/*
+At most one pod, or fencedStandby.replicas while the fenced standby is on and the instance is active.
+*/}}
+{{- define "burpsuite.replicas" -}}
+{{- $replicas := min .Values.replicaCount 1 -}}
+{{- if and (include "burpsuite.fencedStandby.enabled" .) (gt (int $replicas) 0) -}}
+{{- int .Values.fencedStandby.replicas -}}
+{{- else -}}
+{{- $replicas -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+pod.affinity, plus, while the fenced standby is on, a rule that puts each copy on its own node.
+*/}}
+{{- define "burpsuite.pod.affinity" -}}
+{{- $affinity := deepCopy (.Values.pod.affinity | default dict) -}}
+{{- if include "burpsuite.fencedStandby.enabled" . -}}
+{{- $podAntiAffinity := get $affinity "podAntiAffinity" | default dict -}}
+{{- $required := get $podAntiAffinity "requiredDuringSchedulingIgnoredDuringExecution" | default list -}}
+{{- $term := dict "topologyKey" "kubernetes.io/hostname" "labelSelector" (dict "matchLabels" (include "burpsuite.selectorLabels" . | fromYaml)) -}}
+{{- $_ := set $podAntiAffinity "requiredDuringSchedulingIgnoredDuringExecution" (append $required $term) -}}
+{{- $_ := set $affinity "podAntiAffinity" $podAntiAffinity -}}
+{{- end -}}
+{{- if $affinity -}}
+{{- tpl (toYaml $affinity) . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+topologySpreadConstraints, plus, while the fenced standby is on, a preference for copies in different zones.
+Kubernetes rejects two constraints with the same topologyKey and whenUnsatisfiable, so a zone / ScheduleAnyway
+constraint already in the values is kept in place of it.
+*/}}
+{{- define "burpsuite.pod.topologySpreadConstraints" -}}
+{{- $constraints := .Values.topologySpreadConstraints | default list -}}
+{{- $hasZoneSpread := false -}}
+{{- range $constraints -}}
+{{- if and (eq (toString .topologyKey) "topology.kubernetes.io/zone") (eq (toString .whenUnsatisfiable) "ScheduleAnyway") -}}
+{{- $hasZoneSpread = true -}}
+{{- end -}}
+{{- end -}}
+{{- if and (include "burpsuite.fencedStandby.enabled" .) (not $hasZoneSpread) -}}
+{{- $constraints = append $constraints (dict "maxSkew" 1 "topologyKey" "topology.kubernetes.io/zone" "whenUnsatisfiable" "ScheduleAnyway" "labelSelector" (dict "matchLabels" (include "burpsuite.selectorLabels" . | fromYaml))) -}}
+{{- end -}}
+{{- if $constraints -}}
+{{- tpl (toYaml $constraints) . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+A container's startup probe failureThreshold: as set, or at least fencedStandby.startupProbeFailureThreshold
+while the fenced standby is on. Usage: include "burpsuite.startupProbeFailureThreshold" (list . <threshold>)
+*/}}
+{{- define "burpsuite.startupProbeFailureThreshold" -}}
+{{- $context := index . 0 -}}
+{{- $threshold := index . 1 -}}
+{{- if include "burpsuite.fencedStandby.enabled" $context -}}
+{{- max $threshold $context.Values.fencedStandby.startupProbeFailureThreshold -}}
+{{- else -}}
+{{- $threshold -}}
+{{- end -}}
 {{- end }}
 
 {{/*
