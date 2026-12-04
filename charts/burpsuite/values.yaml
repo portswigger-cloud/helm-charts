@@ -102,6 +102,7 @@ ingress:
 ## @section Web Server settings
 ##
 web:
+  enabledProfileFeatures: []
   authenticationToken: ""
   adminEmail: ""
   adminName: ""
@@ -123,6 +124,33 @@ web:
 
   ipRangesAppUrl: https://ip-ranges.portswigger-dev.cloud
   serverJavaOpts: -Xms512m -Xmx512m
+
+oidc:
+  enabled: false
+  issuer: ""
+  discoveryUrl: ""
+  clientId: ""
+  clientSecretRef:
+    name: ""
+    key: ""
+  scopes: "openid profile email"
+  groupsClaim: groups
+  displayName: ""
+  scimClaim: ""
+  egressHosts: []
+  scim:
+    enabled: false
+    useTls: null
+    port: ""
+    bearerTokenSecretRef:
+      name: ""
+      key: ""
+    certificate:
+      name: ""
+      secretRef:
+        name: ""
+        base64Key: ""
+        passwordKey: ""
 
 ## @section Ephemeral Agent settings
 ##
