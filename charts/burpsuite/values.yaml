@@ -4,6 +4,33 @@
 
 replicaCount: 1
 
+# Fenced standby, for the ENG-161 spike. Off by default, and nothing below is rendered while it is off.
+# Runs a second copy of the pod on another node. That copy waits on a lease row in the instance's database
+# and starts the enterprise server only once it holds the lease, so it takes over when the serving pod's
+# node goes. Turn it on only with images built with that lease gate: without it, both copies run the
+# enterprise server against one database and every scheduled scan starts twice.
+# A standby is never Ready until it takes over, so the Service sends traffic only to the serving pod, but
+# the Deployment never reports every replica Ready: anything that waits for that (a Helm --wait, or
+# updaterdactyl) must be turned off for the instance.
+# The rollout strategy stays Recreate, because a new enterprise server's migrations cannot yet run beside
+# an old one.
+fencedStandby:
+  enabled: false
+  # The serving pod plus its standbys, each on its own node. Instances that are paused, idle or otherwise
+  # not active still scale to 0.
+  replicas: 2
+  # Time for the serving pod to stop cleanly and hand the lease back before it is killed. The enterprise
+  # server's own shutdown wait is 10s, which the default of 10 leaves no room for.
+  terminationGracePeriodSeconds: 30
+  # A standby has no health listener until it holds the lease, so its startup probes fail until then. Both
+  # containers get at least this many attempts: 360 x 10s lets a standby wait an hour before Kubernetes
+  # restarts it, which is harmless because it goes back to waiting.
+  startupProbeFailureThreshold: 360
+  # Added to both containers.
+  env:
+    - name: BSEE_HA_LEASE_ENABLED
+      value: "true"
+
 global:
   image:
     registry: public.ecr.aws

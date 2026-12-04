@@ -1,0 +1,227 @@
+suite: Fenced standby
+templates:
+  - deployment.yaml
+  # load configmap and secret templates for checksums
+  - enterprise/env-configmap.yaml
+  - enterprise/env-secret.yaml
+  - web/env-configmap.yaml
+  - web/env-secret.yaml
+tests:
+  - it: should render one pod with no standby settings by default
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 10
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.topologySpreadConstraints
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].startupProbe.failureThreshold
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "web")].startupProbe.failureThreshold
+          value: 60
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: BSEE_HA_LEASE_ENABLED
+            value: "true"
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_HA_LEASE_ENABLED
+            value: "true"
+
+  - it: should still cap replicaCount at 1 while the standby is off
+    template: deployment.yaml
+    set:
+      replicaCount: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+
+  - it: should tolerate a null fencedStandby key
+    template: deployment.yaml
+    set:
+      fencedStandby: null
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 10
+
+  - it: should run the serving pod and a standby on different nodes
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.strategy
+          value:
+            type: Recreate
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.affinity
+          value:
+            podAntiAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: burpsuite
+                      app.kubernetes.io/instance: RELEASE-NAME
+                  topologyKey: kubernetes.io/hostname
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: burpsuite
+                  app.kubernetes.io/instance: RELEASE-NAME
+              maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+
+  - it: should give both containers the lease flag and a long startup wait
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: BSEE_HA_LEASE_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_HA_LEASE_ENABLED
+            value: "true"
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].startupProbe.failureThreshold
+          value: 360
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "web")].startupProbe.failureThreshold
+          value: 360
+
+  - it: should keep a container's startup threshold when it is already higher
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+      enterprise:
+        startupProbe:
+          failureThreshold: 1000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].startupProbe.failureThreshold
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "web")].startupProbe.failureThreshold
+          value: 360
+
+  - it: should scale an inactive instance to zero with the standby on
+    template: deployment.yaml
+    set:
+      replicaCount: 0
+      fencedStandby:
+        enabled: true
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: should add to pod.affinity and topologySpreadConstraints rather than replace them
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+      pod:
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/arch
+                      operator: In
+                      values: [amd64]
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchLabels:
+                    team: other
+                topologyKey: kubernetes.io/hostname
+      topologySpreadConstraints:
+        - maxSkew: 2
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    asserts:
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+      - lengthEqual:
+          path: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution
+          count: 2
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 2
+
+  - it: should render pod.affinity on its own, templates included
+    template: deployment.yaml
+    set:
+      pod:
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: release
+                      operator: In
+                      values: ["{{ .Release.Name }}"]
+    asserts:
+      - equal:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]
+          value: RELEASE-NAME
+      - notExists:
+          path: spec.template.spec.affinity.podAntiAffinity
+
+  - it: should use the configured replicas, grace period and env
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        replicas: 3
+        terminationGracePeriodSeconds: 45
+        env:
+          - name: SOME_OTHER_FLAG
+            value: "on"
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 45
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: SOME_OTHER_FLAG
+            value: "on"
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: BSEE_HA_LEASE_ENABLED
+            value: "true"

@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "burpsuite.labels" . | nindent 4 }}
 spec:
-  replicas: {{ min .Values.replicaCount 1 }}
+  replicas: {{ include "burpsuite.replicas" . }}
   strategy:
     type: Recreate
   selector:

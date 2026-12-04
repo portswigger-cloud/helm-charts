@@ -106,6 +106,69 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
+"true" when the fenced standby is on, else empty. Tolerates a null fencedStandby key.
+*/}}
+{{- define "burpsuite.fencedStandby.enabled" -}}
+{{- if (.Values.fencedStandby | default dict).enabled }}true{{ end -}}
+{{- end }}
+
+{{/*
+At most one pod, or fencedStandby.replicas while the fenced standby is on and the instance is active.
+*/}}
+{{- define "burpsuite.replicas" -}}
+{{- $replicas := min .Values.replicaCount 1 -}}
+{{- if and (include "burpsuite.fencedStandby.enabled" .) (gt (int $replicas) 0) -}}
+{{- int .Values.fencedStandby.replicas -}}
+{{- else -}}
+{{- $replicas -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+pod.affinity, plus, while the fenced standby is on, a rule that puts each copy on its own node.
+*/}}
+{{- define "burpsuite.pod.affinity" -}}
+{{- $affinity := deepCopy (.Values.pod.affinity | default dict) -}}
+{{- if include "burpsuite.fencedStandby.enabled" . -}}
+{{- $podAntiAffinity := get $affinity "podAntiAffinity" | default dict -}}
+{{- $required := get $podAntiAffinity "requiredDuringSchedulingIgnoredDuringExecution" | default list -}}
+{{- $term := dict "topologyKey" "kubernetes.io/hostname" "labelSelector" (dict "matchLabels" (include "burpsuite.selectorLabels" . | fromYaml)) -}}
+{{- $_ := set $podAntiAffinity "requiredDuringSchedulingIgnoredDuringExecution" (append $required $term) -}}
+{{- $_ := set $affinity "podAntiAffinity" $podAntiAffinity -}}
+{{- end -}}
+{{- if $affinity -}}
+{{- tpl (toYaml $affinity) . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+topologySpreadConstraints, plus, while the fenced standby is on, a preference for copies in different zones.
+*/}}
+{{- define "burpsuite.pod.topologySpreadConstraints" -}}
+{{- $constraints := .Values.topologySpreadConstraints | default list -}}
+{{- if include "burpsuite.fencedStandby.enabled" . -}}
+{{- $constraints = append $constraints (dict "maxSkew" 1 "topologyKey" "topology.kubernetes.io/zone" "whenUnsatisfiable" "ScheduleAnyway" "labelSelector" (dict "matchLabels" (include "burpsuite.selectorLabels" . | fromYaml))) -}}
+{{- end -}}
+{{- if $constraints -}}
+{{- tpl (toYaml $constraints) . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+A container's startup probe failureThreshold: as set, or at least fencedStandby.startupProbeFailureThreshold
+while the fenced standby is on. Usage: include "burpsuite.startupProbeFailureThreshold" (list . <threshold>)
+*/}}
+{{- define "burpsuite.startupProbeFailureThreshold" -}}
+{{- $context := index . 0 -}}
+{{- $threshold := index . 1 -}}
+{{- if include "burpsuite.fencedStandby.enabled" $context -}}
+{{- max $threshold $context.Values.fencedStandby.startupProbeFailureThreshold -}}
+{{- else -}}
+{{- $threshold -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "burpsuite.serviceAccountName" -}}
