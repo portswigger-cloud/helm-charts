@@ -41,6 +41,22 @@ data:
 {{- with .Values.oidc.discoveryUrl }}
   BSEE_OIDC_DISCOVERY_URL: {{ . | quote }}
 {{- end }}
+{{- with .Values.oidc.displayName }}
+  BSEE_OIDC_DISPLAY_NAME: {{ . | quote }}
+{{- end }}
+{{- with .Values.oidc.scim }}
+{{- if .enabled }}
+  BSEE_OIDC_SCIM_CLAIM: {{ required "oidc.scimClaim is required when SCIM is enabled" $.Values.oidc.scimClaim | quote }}
+  BSEE_SCIM_ENABLED: "true"
+  BSEE_SCIM_USE_TLS: {{ .useTls | quote }}
+{{- with .port }}
+  BSEE_SCIM_PORT: {{ . | quote }}
+{{- end }}
+{{- with (.certificate | default dict).name }}
+  BSEE_SCIM_CERTIFICATE_NAME: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- if $features }}
   ENABLED_PROFILE_FEATURES: {{ $features | uniq | join "," | quote }}

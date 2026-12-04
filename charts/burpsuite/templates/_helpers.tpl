@@ -2,6 +2,13 @@
 {{- if not (kindIs "bool" .Values.oidc.enabled) -}}
 {{- fail "oidc.enabled must be a boolean" -}}
 {{- end -}}
+{{- $scim := .Values.oidc.scim | default dict -}}
+{{- if and (hasKey $scim "enabled") (not (kindIs "bool" $scim.enabled)) -}}
+{{- fail "oidc.scim.enabled must be a boolean" -}}
+{{- end -}}
+{{- if and .Values.oidc.enabled $scim.enabled (not (kindIs "bool" $scim.useTls)) -}}
+{{- fail "oidc.scim.useTls must be set to a boolean when SCIM is enabled" -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

@@ -82,6 +82,31 @@
         secretKeyRef:
           name: {{ required "oidc.clientSecretRef.name is required when OIDC is enabled" .Values.oidc.clientSecretRef.name | quote }}
           key: {{ required "oidc.clientSecretRef.key is required when OIDC is enabled" .Values.oidc.clientSecretRef.key | quote }}
+  {{- with .Values.oidc.scim }}
+  {{- if .enabled }}
+    - name: BSEE_SCIM_BEARER_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: {{ required "oidc.scim.bearerTokenSecretRef.name is required when SCIM is enabled" (.bearerTokenSecretRef | default dict).name | quote }}
+          key: {{ required "oidc.scim.bearerTokenSecretRef.key is required when SCIM is enabled" (.bearerTokenSecretRef | default dict).key | quote }}
+  {{- with ((.certificate | default dict).secretRef | default dict) }}
+  {{- if .name }}
+    - name: BSEE_SCIM_CERTIFICATE_BASE64
+      valueFrom:
+        secretKeyRef:
+          name: {{ .name | quote }}
+          key: {{ required "oidc.scim.certificate.secretRef.base64Key is required when a certificate Secret is set" .base64Key | quote }}
+  {{- with .passwordKey }}
+    - name: BSEE_SCIM_CERTIFICATE_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $.Values.oidc.scim.certificate.secretRef.name | quote }}
+          key: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
   {{- end }}
   {{- with .Values.web.env }}
     {{- toYaml . | nindent 4 }}

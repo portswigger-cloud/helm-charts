@@ -135,7 +135,22 @@ oidc:
     key: ""
   scopes: "openid profile email"
   groupsClaim: groups
+  displayName: ""
+  scimClaim: ""
   egressHosts: []
+  scim:
+    enabled: false
+    useTls: null
+    port: ""
+    bearerTokenSecretRef:
+      name: ""
+      key: ""
+    certificate:
+      name: ""
+      secretRef:
+        name: ""
+        base64Key: ""
+        passwordKey: ""
 
 ## @section Ephemeral Agent settings
 ##

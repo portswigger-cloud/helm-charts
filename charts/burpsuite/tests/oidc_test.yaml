@@ -124,3 +124,211 @@ tests:
           value: ANOTHER_FEATURE,USE_S3_FOR_PROJECT_FILES
       - notExists:
           path: data.BSEE_OIDC_ISSUER
+  - it: leaves display name and SCIM unset unless configured
+    template: web/env-configmap.yaml
+    set: *enabled
+    asserts:
+      - notExists:
+          path: data.BSEE_OIDC_DISPLAY_NAME
+      - notExists:
+          path: data.BSEE_OIDC_SCIM_CLAIM
+      - notExists:
+          path: data.BSEE_SCIM_ENABLED
+      - notExists:
+          path: data.BSEE_SCIM_USE_TLS
+      - notExists:
+          path: data.BSEE_SCIM_PORT
+      - notExists:
+          path: data.BSEE_SCIM_CERTIFICATE_NAME
+      - equal:
+          path: data.BSEE_SCIM_SERVER_HTTP_PORT
+          value: "8089"
+  - it: does not mount SCIM secrets unless SCIM is enabled
+    template: deployment.yaml
+    set: *enabled
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_BEARER_TOKEN
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_CERTIFICATE_BASE64
+          any: true
+  - it: carries the display name
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.displayName: PortSwigger
+    asserts:
+      - equal:
+          path: data.BSEE_OIDC_DISPLAY_NAME
+          value: PortSwigger
+  - it: enables SCIM with an explicit TLS setting
+    template: web/env-configmap.yaml
+    set: &scim
+      <<: *enabled
+      oidc.scimClaim: sub
+      oidc.scim.enabled: true
+      oidc.scim.useTls: false
+      oidc.scim.bearerTokenSecretRef.name: scim-token
+      oidc.scim.bearerTokenSecretRef.key: bearer-token
+    asserts:
+      - equal:
+          path: data.BSEE_OIDC_SCIM_CLAIM
+          value: sub
+      - equal:
+          path: data.BSEE_SCIM_ENABLED
+          value: "true"
+      - equal:
+          path: data.BSEE_SCIM_USE_TLS
+          value: "false"
+      - notExists:
+          path: data.BSEE_SCIM_PORT
+      - notExists:
+          path: data.BSEE_SCIM_CERTIFICATE_NAME
+      - notExists:
+          path: data.BSEE_SCIM_BEARER_TOKEN
+  - it: mounts the SCIM bearer token only in web
+    template: deployment.yaml
+    set: *scim
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_BEARER_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: scim-token
+                key: bearer-token
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_CERTIFICATE_BASE64
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: BSEE_SCIM_BEARER_TOKEN
+          any: true
+  - it: carries optional SCIM port and certificate settings
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scim.useTls: true
+      oidc.scim.port: 8089
+      oidc.scim.certificate.name: scim.example
+      oidc.scim.certificate.secretRef.name: scim-certificate
+      oidc.scim.certificate.secretRef.base64Key: certificate
+      oidc.scim.certificate.secretRef.passwordKey: password
+    asserts:
+      - equal:
+          path: data.BSEE_SCIM_USE_TLS
+          value: "true"
+      - equal:
+          path: data.BSEE_SCIM_PORT
+          value: "8089"
+      - equal:
+          path: data.BSEE_SCIM_CERTIFICATE_NAME
+          value: scim.example
+      - notExists:
+          path: data.BSEE_SCIM_CERTIFICATE_BASE64
+      - notExists:
+          path: data.BSEE_SCIM_CERTIFICATE_PASSWORD
+  - it: mounts SCIM certificate secrets only in web
+    template: deployment.yaml
+    set:
+      <<: *scim
+      oidc.scim.certificate.secretRef.name: scim-certificate
+      oidc.scim.certificate.secretRef.base64Key: certificate
+      oidc.scim.certificate.secretRef.passwordKey: password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_CERTIFICATE_BASE64
+            valueFrom:
+              secretKeyRef:
+                name: scim-certificate
+                key: certificate
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "web")].env
+          content:
+            name: BSEE_SCIM_CERTIFICATE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: scim-certificate
+                key: password
+      - notContains:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env
+          content:
+            name: BSEE_SCIM_CERTIFICATE_BASE64
+          any: true
+  - it: requires the SCIM claim when SCIM is enabled
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scimClaim: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scimClaim is required when SCIM is enabled
+  - it: requires the SCIM bearer token Secret name when SCIM is enabled
+    template: deployment.yaml
+    set:
+      <<: *scim
+      oidc.scim.bearerTokenSecretRef.name: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.bearerTokenSecretRef.name is required when SCIM is enabled
+  - it: requires the SCIM bearer token Secret key when SCIM is enabled
+    template: deployment.yaml
+    set:
+      <<: *scim
+      oidc.scim.bearerTokenSecretRef.key: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.bearerTokenSecretRef.key is required when SCIM is enabled
+  - it: requires an explicit TLS setting when SCIM is enabled
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scim.useTls: null
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.useTls must be set to a boolean when SCIM is enabled
+  - it: rejects a blank TLS setting
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scim.useTls: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.useTls must be set to a boolean when SCIM is enabled
+  - it: rejects a string TLS setting
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scim.useTls: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.useTls must be set to a boolean when SCIM is enabled
+  - it: rejects a quoted SCIM flag
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.scim.enabled: "true"
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.scim.enabled must be a boolean
+  - it: ignores SCIM settings while OIDC is off
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.enabled: false
+    asserts:
+      - notExists:
+          path: data.BSEE_SCIM_ENABLED
+      - notExists:
+          path: data.BSEE_OIDC_SCIM_CLAIM
