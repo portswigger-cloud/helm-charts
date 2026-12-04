@@ -8,16 +8,14 @@ replicaCount: 1
 # Runs a second copy of the pod on another node. That copy waits on a lease row in the instance's database
 # and starts the enterprise server only once it holds the lease, so it takes over when the serving pod's
 # node goes. Both containers get BSEE_HA_LEASE_ENABLED=true, which turns that gate on.
-# Images without the gate ignore the flag, and then both copies run the enterprise server against one
-# database and every scheduled scan starts twice. So turning this on needs the gate's images, named in
-# fencedStandby.image; they replace the usual images while it is on, and turning it off puts those back.
+# Turning this on needs images built with the gate, named in fencedStandby.image; they replace the usual
+# images while it is on, and turning it off puts those back.
 # A standby is never Ready until it takes over, so the Service sends traffic only to the serving pod, but
 # the Deployment never reports every replica Ready: anything that waits for that (a Helm --wait, or
 # updaterdactyl) must be turned off for the instance. The Deployment is excluded from kube-downscaler,
 # which would otherwise save the standby's replica count overnight and could restore it after the
 # standby is turned off.
-# The rollout strategy stays Recreate, because a new enterprise server's migrations cannot yet run beside
-# an old one.
+# The rollout strategy stays Recreate.
 fencedStandby:
   enabled: false
   # Required while enabled: the enterprise and web images built with the lease gate, each a full reference

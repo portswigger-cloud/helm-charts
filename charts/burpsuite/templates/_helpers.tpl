@@ -118,8 +118,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{/*
 The image built with the lease gate for one container, from fencedStandby.image. Fails unless it is pinned to
-a digest: images without the gate ignore BSEE_HA_LEASE_ENABLED, and two of them would both run the enterprise
-server. Usage: include "burpsuite.fencedStandby.image" (list . "enterprise")
+a digest. Usage: include "burpsuite.fencedStandby.image" (list . "enterprise")
 */}}
 {{- define "burpsuite.fencedStandby.image" -}}
 {{- $context := index . 0 -}}
