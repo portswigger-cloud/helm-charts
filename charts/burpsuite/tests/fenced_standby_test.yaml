@@ -63,6 +63,9 @@ tests:
     set:
       fencedStandby:
         enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     asserts:
       - equal:
           path: spec.replicas
@@ -100,6 +103,9 @@ tests:
     set:
       fencedStandby:
         enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     asserts:
       - contains:
           path: spec.template.spec.containers[?(@.name == "enterprise")].env
@@ -123,6 +129,9 @@ tests:
     set:
       fencedStandby:
         enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
       enterprise:
         startupProbe:
           failureThreshold: 1000
@@ -140,6 +149,9 @@ tests:
       replicaCount: 0
       fencedStandby:
         enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     asserts:
       - equal:
           path: spec.replicas
@@ -150,6 +162,9 @@ tests:
     set:
       fencedStandby:
         enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
       pod:
         affinity:
           nodeAffinity:
@@ -198,16 +213,16 @@ tests:
       - notExists:
           path: spec.template.spec.affinity.podAntiAffinity
 
-  - it: should use the configured replicas, grace period and env
+  - it: should use the configured replicas and grace period
     template: deployment.yaml
     set:
       fencedStandby:
         enabled: true
         replicas: 3
         terminationGracePeriodSeconds: 45
-        env:
-          - name: SOME_OTHER_FLAG
-            value: "on"
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     asserts:
       - equal:
           path: spec.replicas
@@ -215,13 +230,98 @@ tests:
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 45
-      - contains:
-          path: spec.template.spec.containers[?(@.name == "enterprise")].env
-          content:
-            name: SOME_OTHER_FLAG
-            value: "on"
-      - notContains:
-          path: spec.template.spec.containers[?(@.name == "enterprise")].env
-          content:
+
+  - it: should run the gate's images in every container while the standby is on
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].image
+          value: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "web")].image
+          value: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].image
+          pattern: "@sha256:(a|b){64}$"
+
+  - it: should refuse to turn the standby on without the gate's images
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: 'fencedStandby.image.enterprise must be the enterprise image built with the lease gate, pinned to a digest (<image>@sha256:<digest>), got ""'
+
+  - it: should refuse a gate image that is not pinned to a digest
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike
+    asserts:
+      - failedTemplate:
+          errorMessage: 'fencedStandby.image.web must be the web image built with the lease gate, pinned to a digest (<image>@sha256:<digest>), got "public.ecr.aws/portswigger/web-server:spike"'
+
+  - it: should keep the gate flag on even if a container's env turns it off
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      enterprise:
+        env:
+          - name: BSEE_HA_LEASE_ENABLED
+            value: "false"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "enterprise")].env[-1]
+          value:
             name: BSEE_HA_LEASE_ENABLED
             value: "true"
+
+  - it: should keep the Deployment away from kube-downscaler only while the standby is on
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: metadata.annotations["downscaler/exclude"]
+          value: "true"
+
+  - it: should not annotate the Deployment while the standby is off
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: should not add a second zone / ScheduleAnyway constraint
+    template: deployment.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 1

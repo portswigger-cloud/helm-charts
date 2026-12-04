@@ -7,15 +7,24 @@ replicaCount: 1
 # Fenced standby, for the ENG-161 spike. Off by default, and nothing below is rendered while it is off.
 # Runs a second copy of the pod on another node. That copy waits on a lease row in the instance's database
 # and starts the enterprise server only once it holds the lease, so it takes over when the serving pod's
-# node goes. Turn it on only with images built with that lease gate: without it, both copies run the
-# enterprise server against one database and every scheduled scan starts twice.
+# node goes. Both containers get BSEE_HA_LEASE_ENABLED=true, which turns that gate on.
+# Images without the gate ignore the flag, and then both copies run the enterprise server against one
+# database and every scheduled scan starts twice. So turning this on needs the gate's images, named in
+# fencedStandby.image; they replace the usual images while it is on, and turning it off puts those back.
 # A standby is never Ready until it takes over, so the Service sends traffic only to the serving pod, but
 # the Deployment never reports every replica Ready: anything that waits for that (a Helm --wait, or
-# updaterdactyl) must be turned off for the instance.
+# updaterdactyl) must be turned off for the instance. The Deployment is excluded from kube-downscaler,
+# which would otherwise save the standby's replica count overnight and could restore it after the
+# standby is turned off.
 # The rollout strategy stays Recreate, because a new enterprise server's migrations cannot yet run beside
 # an old one.
 fencedStandby:
   enabled: false
+  # Required while enabled: the enterprise and web images built with the lease gate, each a full reference
+  # pinned to a digest, e.g. public.ecr.aws/portswigger/enterprise-server:2026.12.0-spike@sha256:<digest>.
+  image:
+    enterprise: ""
+    web: ""
   # The serving pod plus its standbys, each on its own node. Instances that are paused, idle or otherwise
   # not active still scale to 0.
   replicas: 2
@@ -26,10 +35,6 @@ fencedStandby:
   # containers get at least this many attempts: 360 x 10s lets a standby wait an hour before Kubernetes
   # restarts it, which is harmless because it goes back to waiting.
   startupProbeFailureThreshold: 360
-  # Added to both containers.
-  env:
-    - name: BSEE_HA_LEASE_ENABLED
-      value: "true"
 
 global:
   image:

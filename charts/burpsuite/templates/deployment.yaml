@@ -5,6 +5,12 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "burpsuite.labels" . | nindent 4 }}
+  {{- if include "burpsuite.fencedStandby.enabled" . }}
+  annotations:
+    # kube-downscaler would save the standby's replica count overnight, and could restore it after the
+    # standby is turned off.
+    downscaler/exclude: "true"
+  {{- end }}
 spec:
   replicas: {{ include "burpsuite.replicas" . }}
   strategy:

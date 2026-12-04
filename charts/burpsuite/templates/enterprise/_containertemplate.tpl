@@ -75,9 +75,8 @@
     {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- if include "burpsuite.fencedStandby.enabled" . }}
-  {{- with .Values.fencedStandby.env }}
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    - name: BSEE_HA_LEASE_ENABLED
+      value: "true"
   {{- end }}
   volumeMounts:
   - mountPath: /home/burpsuite
