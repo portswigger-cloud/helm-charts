@@ -35,12 +35,20 @@ tests:
         waitForReady:
           enabled: true
     asserts:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "postgres-rw"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
       - matchRegex:
           path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'postgres-rw' -p '5432' -U 'enterprise' -t 3 "
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: 'timeout=300\n'
+          pattern: 'pg_isready -h "\$PGHOST" -p "\$PGPORT" -U "\$PGUSER" -t 3 '
       - equal:
           path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].image
           value: public.ecr.aws/docker/library/postgres:16
@@ -91,9 +99,11 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "-U 'enterprise@myserver' "
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          content:
+            name: PGUSER
+            value: enterprise@myserver
 
   - it: should derive host and port from a custom url with query params
     template: deployment.yaml
@@ -103,9 +113,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'db.example.com' -p '6432' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "db.example.com"
+            - name: PGPORT
+              value: "6432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should default the port when the url has none and the host ends in a digit
     template: deployment.yaml
@@ -115,9 +133,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'db1' -p '5432' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "db1"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should default the port when the url has only query params and a host ending in a digit
     template: deployment.yaml
@@ -127,9 +153,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'db3' -p '5432' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "db3"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should ignore userinfo in the url
     template: deployment.yaml
@@ -139,9 +173,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'db2' -p '6000' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "db2"
+            - name: PGPORT
+              value: "6000"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should parse a bracketed ipv6 host with a port
     template: deployment.yaml
@@ -151,9 +193,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h '2001:db8::1' -p '5433' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "2001:db8::1"
+            - name: PGPORT
+              value: "5433"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should parse a bracketed ipv6 host without a port
     template: deployment.yaml
@@ -163,9 +213,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h '::1' -p '5432' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "::1"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should use the first host of a multi-host url
     template: deployment.yaml
@@ -175,9 +233,17 @@ tests:
         waitForReady:
           enabled: true
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'h1' -p '5432' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "h1"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should let waitForReady host and port override the url
     template: deployment.yaml
@@ -189,9 +255,17 @@ tests:
           host: pooler
           port: 6543
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'pooler' -p '6543' -U 'enterprise' -t 3 "
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "pooler"
+            - name: PGPORT
+              value: "6543"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
 
   - it: should wait indefinitely when timeoutSeconds is 0
     template: deployment.yaml
@@ -201,9 +275,11 @@ tests:
           enabled: true
           timeoutSeconds: 0
     asserts:
-      - matchRegex:
-          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: 'timeout=0\n'
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          content:
+            name: WAIT_TIMEOUT_SECONDS
+            value: "0"
 
   - it: should not add the init container with the embedded database
     template: deployment.yaml
@@ -234,6 +310,33 @@ tests:
       - equal:
           path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].image
           value: public.ecr.aws/docker/library/postgres:16
-      - matchRegex:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          value:
+            - name: PGHOST
+              value: "postgres-rw"
+            - name: PGPORT
+              value: "5432"
+            - name: PGUSER
+              value: "enterprise"
+            - name: WAIT_TIMEOUT_SECONDS
+              value: "300"
+
+  - it: should pass connection values through the environment, not the script
+    template: deployment.yaml
+    set:
+      database:
+        users:
+          enterprise:
+            connectionUsername: "o'reilly$(id)`id`\""
+        waitForReady:
+          enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].env
+          content:
+            name: PGUSER
+            value: "o'reilly$(id)`id`\""
+      - notMatchRegex:
           path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
-          pattern: "pg_isready -h 'postgres-rw' -p '5432' -U 'enterprise' -t 3 "
+          pattern: reilly

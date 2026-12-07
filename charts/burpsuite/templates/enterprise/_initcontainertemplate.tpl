@@ -87,6 +87,15 @@
     requests:
       cpu: 10m
       memory: 32Mi
+  env:
+    - name: PGHOST
+      value: {{ $host | quote }}
+    - name: PGPORT
+      value: {{ $port | quote }}
+    - name: PGUSER
+      value: {{ $user | quote }}
+    - name: WAIT_TIMEOUT_SECONDS
+      value: {{ $timeout | quote }}
   command:
     - 'sh'
     - '-c'
@@ -95,18 +104,18 @@
 
       # pg_isready exit codes: 0 accepting connections, 1 rejecting (starting up), 2 no response, 3 no attempt.
       # -U is required: the pod's uid has no passwd entry, so without it libpq exits 3 without connecting.
-      timeout={{ $timeout }}
+      timeout=$WAIT_TIMEOUT_SECONDS
       start=$(date +%s)
       while :; do
         rc=0
-        pg_isready -h {{ $host | squote }} -p {{ $port | squote }} -U {{ $user | squote }} -t 3 || rc=$?
+        pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -t 3 || rc=$?
         if [ "$rc" -eq 0 ]; then exit 0; fi
         if [ "$rc" -eq 3 ]; then echo "pg_isready could not attempt a connection (invalid parameters)" >&2; exit 1; fi
         if [ "$timeout" -gt 0 ] && [ $(( $(date +%s) - start )) -ge "$timeout" ]; then
-          echo "timed out after ${timeout}s waiting for postgres at {{ $host }}:{{ $port }}" >&2
+          echo "timed out after ${timeout}s waiting for postgres at $PGHOST:$PGPORT" >&2
           exit 1
         fi
-        echo "waiting for postgres at {{ $host }}:{{ $port }}"
+        echo "waiting for postgres at $PGHOST:$PGPORT"
         sleep 3
       done
   securityContext:
