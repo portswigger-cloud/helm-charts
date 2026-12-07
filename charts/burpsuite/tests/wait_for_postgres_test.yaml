@@ -1,0 +1,239 @@
+suite: Wait for postgres init container
+templates:
+  - deployment.yaml
+  # load configmap and secret templates for checksums
+  - enterprise/env-configmap.yaml
+  - enterprise/env-secret.yaml
+  - web/env-configmap.yaml
+  - web/env-secret.yaml
+tests:
+  - it: should not add the init container by default
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers
+          content:
+            name: wait-for-postgres
+          any: true
+
+  - it: should not fail when waitForReady is null
+    template: deployment.yaml
+    set:
+      database:
+        waitForReady: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers
+          content:
+            name: wait-for-postgres
+          any: true
+
+  - it: should wait for the host and port in the default external url, as the enterprise user, with a bounded wait
+    template: deployment.yaml
+    set:
+      database:
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'postgres-rw' -p '5432' -U 'enterprise' -t 3 "
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: 'timeout=300\n'
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].image
+          value: public.ecr.aws/docker/library/postgres:16
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].resources
+          value:
+            limits:
+              memory: 32Mi
+            requests:
+              cpu: 10m
+              memory: 32Mi
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].securityContext
+          value:
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+      - equal:
+          path: spec.template.spec.initContainers[2].name
+          value: wait-for-postgres
+
+  - it: should use the database image registry override
+    template: deployment.yaml
+    set:
+      global:
+        image:
+          registry: 123456789012.dkr.ecr.eu-west-1.amazonaws.com
+      database:
+        image:
+          registry: public.ecr.aws
+        waitForReady:
+          enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].image
+          value: public.ecr.aws/docker/library/postgres:16
+
+  - it: should connect as the connection username when set
+    template: deployment.yaml
+    set:
+      database:
+        users:
+          enterprise:
+            connectionUsername: enterprise@myserver
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "-U 'enterprise@myserver' "
+
+  - it: should derive host and port from a custom url with query params
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://db.example.com:6432/burp_enterprise?sslmode=require"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'db.example.com' -p '6432' -U 'enterprise' -t 3 "
+
+  - it: should default the port when the url has none and the host ends in a digit
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://db1/burp_enterprise"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'db1' -p '5432' -U 'enterprise' -t 3 "
+
+  - it: should default the port when the url has only query params and a host ending in a digit
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://db3?ssl=true"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'db3' -p '5432' -U 'enterprise' -t 3 "
+
+  - it: should ignore userinfo in the url
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://enterprise:p%40ss@db2:6000/burp_enterprise"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'db2' -p '6000' -U 'enterprise' -t 3 "
+
+  - it: should parse a bracketed ipv6 host with a port
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://[2001:db8::1]:5433/burp_enterprise"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h '2001:db8::1' -p '5433' -U 'enterprise' -t 3 "
+
+  - it: should parse a bracketed ipv6 host without a port
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://[::1]/burp_enterprise"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h '::1' -p '5432' -U 'enterprise' -t 3 "
+
+  - it: should use the first host of a multi-host url
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://h1:5432,h2:5433/burp_enterprise"
+        waitForReady:
+          enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'h1' -p '5432' -U 'enterprise' -t 3 "
+
+  - it: should let waitForReady host and port override the url
+    template: deployment.yaml
+    set:
+      database:
+        externalUrl: "jdbc:postgresql://db.example.com:6432/burp_enterprise"
+        waitForReady:
+          enabled: true
+          host: pooler
+          port: 6543
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'pooler' -p '6543' -U 'enterprise' -t 3 "
+
+  - it: should wait indefinitely when timeoutSeconds is 0
+    template: deployment.yaml
+    set:
+      database:
+        waitForReady:
+          enabled: true
+          timeoutSeconds: 0
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: 'timeout=0\n'
+
+  - it: should not add the init container with the embedded database
+    template: deployment.yaml
+    set:
+      database:
+        useEmbedded: true
+        waitForReady:
+          enabled: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers
+          content:
+            name: wait-for-postgres
+          any: true
+
+  - it: should keep the database image alongside the fenced standby images
+    template: deployment.yaml
+    set:
+      database:
+        waitForReady:
+          enabled: true
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].image
+          value: public.ecr.aws/docker/library/postgres:16
+      - matchRegex:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-postgres")].command[2]
+          pattern: "pg_isready -h 'postgres-rw' -p '5432' -U 'enterprise' -t 3 "

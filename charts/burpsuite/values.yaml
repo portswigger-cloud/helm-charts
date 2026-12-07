@@ -188,6 +188,21 @@ database:
     sha256: ""
 
   externalUrl: "jdbc:postgresql://postgres-rw:5432/burp_enterprise"
+
+  # Init container that holds the enterprise pod until Postgres accepts connections (pg_isready), so the
+  # servers do not start, and crash, while the database is still coming up. Off by default, so a chart
+  # upgrade does not change how existing instances start. Never rendered when database.useEmbedded is true.
+  # It runs database.image, so that image must be pullable from database.image.registry (or global.image.registry).
+  waitForReady:
+    # -- Wait for the external database to be ready before starting the enterprise and web servers
+    enabled: false
+    # -- Database host to wait for. Defaults to the host in database.externalUrl
+    host: ""
+    # -- Database port to wait for. Defaults to the port in database.externalUrl (5432 if none)
+    port: ""
+    # -- Give up after this many seconds: the init container exits 1 and Kubernetes restarts it with backoff,
+    # so a database that stays down shows as init container restarts. 0 waits indefinitely
+    timeoutSeconds: 300
   externalCredentials: false
 
   users:
