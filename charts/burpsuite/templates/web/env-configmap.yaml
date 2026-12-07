@@ -44,6 +44,12 @@ data:
 {{- with .Values.oidc.displayName }}
   BSEE_OIDC_DISPLAY_NAME: {{ . | quote }}
 {{- end }}
+{{- if kindIs "bool" .Values.oidc.requireScim }}
+  BSEE_OIDC_REQUIRE_SCIM: {{ .Values.oidc.requireScim | quote }}
+{{- end }}
+{{- if kindIs "bool" .Values.oidc.blockScimPasswords }}
+  BSEE_SSO_BLOCK_SCIM_PASSWORDS: {{ .Values.oidc.blockScimPasswords | quote }}
+{{- end }}
 {{- with .Values.oidc.scim }}
 {{- if .enabled }}
   BSEE_OIDC_SCIM_CLAIM: {{ required "oidc.scimClaim is required when SCIM is enabled" $.Values.oidc.scimClaim | quote }}

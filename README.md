@@ -20,15 +20,21 @@ Optional `discoveryUrl`, `scopes` and `groupsClaim` configure generic discovery 
 The callback is `https://<first ingress host>/api-internal/oidc/callback`; register that exact URL
 with the IdP. `egressHosts` is consumed by the dev composition's network policy, which allows
 DNS and HTTPS on port 443 independently of agentic testing. Include every discovery/token/JWKS
-host, with no wildcards.
+host, with no wildcards. It covers only the IdP configured here, not one an admin enters on the settings page.
 Optional `displayName` sets the login button label (default "OpenID Connect" in the application).
+
+Optional `requireScim` and `blockScimPasswords` must be YAML booleans and are rendered only when set and OIDC is enabled,
+as `BSEE_OIDC_REQUIRE_SCIM` and `BSEE_SSO_BLOCK_SCIM_PASSWORDS`. On cloud the application requires SCIM for
+OIDC configured here unless `requireScim` is `false`, so set it to `false` to test OIDC without SCIM.
+`blockScimPasswords: true` refuses password sign-in for SCIM-provisioned users and ignores SCIM passwords;
+it is off when unset. The development-only `BSEE_OIDC_ALLOW_LOOPBACK_HTTP` is never rendered.
 
 SCIM is configured under `oidc.scim` and only applies while `oidc.enabled` is true. It is off by default,
 and no `BSEE_SCIM_*` setting other than the fixed `BSEE_SCIM_SERVER_HTTP_PORT` is rendered unless
 `oidc.scim.enabled` is the YAML boolean `true`; any such setting makes the environment the only SCIM source.
 An enabled SCIM block requires `oidc.scimClaim` (normally `sub`, matched exactly to the SCIM `userName`),
 `bearerTokenSecretRef: {name, key}` and an explicit boolean `useTls`. The bearer token is mounted from the
-Secret into web only. On these hosted (SaaS) environments set `useTls: false`, because TLS is terminated
+Secret into web only and must be at least 32 characters, otherwise the application turns SCIM off. On these hosted (SaaS) environments set `useTls: false`, because TLS is terminated
 upstream and the application rejects SCIM TLS when hosted, and leave `port` and `certificate` unset; the
 SCIM port is fixed and a conflicting value is rejected. The `certificate.name` and
 `certificate.secretRef: {name, base64Key, passwordKey}` values only pass through DAST's own SCIM certificate

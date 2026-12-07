@@ -332,3 +332,82 @@ tests:
           path: data.BSEE_SCIM_ENABLED
       - notExists:
           path: data.BSEE_OIDC_SCIM_CLAIM
+  - it: leaves the SCIM requirement and password block unset unless configured
+    template: web/env-configmap.yaml
+    set: *enabled
+    asserts:
+      - notExists:
+          path: data.BSEE_OIDC_REQUIRE_SCIM
+      - notExists:
+          path: data.BSEE_SSO_BLOCK_SCIM_PASSWORDS
+  - it: carries an explicit SCIM requirement and password block
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.requireScim: true
+      oidc.blockScimPasswords: true
+    asserts:
+      - equal:
+          path: data.BSEE_OIDC_REQUIRE_SCIM
+          value: "true"
+      - equal:
+          path: data.BSEE_SSO_BLOCK_SCIM_PASSWORDS
+          value: "true"
+  - it: carries a false SCIM requirement and password block
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.requireScim: false
+      oidc.blockScimPasswords: false
+    asserts:
+      - equal:
+          path: data.BSEE_OIDC_REQUIRE_SCIM
+          value: "false"
+      - equal:
+          path: data.BSEE_SSO_BLOCK_SCIM_PASSWORDS
+          value: "false"
+  - it: rejects a string SCIM requirement
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.requireScim: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.requireScim must be a boolean or unset
+  - it: rejects a blank SCIM requirement
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.requireScim: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.requireScim must be a boolean or unset
+  - it: rejects a string password block
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      oidc.blockScimPasswords: "true"
+    asserts:
+      - failedTemplate:
+          errorMessage: oidc.blockScimPasswords must be a boolean or unset
+  - it: ignores the SCIM requirement and password block while OIDC is off
+    template: web/env-configmap.yaml
+    set:
+      oidc.requireScim: false
+      oidc.blockScimPasswords: true
+    asserts:
+      - notExists:
+          path: data.BSEE_OIDC_REQUIRE_SCIM
+      - notExists:
+          path: data.BSEE_SSO_BLOCK_SCIM_PASSWORDS
+  - it: never sets the loopback HTTP development switch
+    template: web/env-configmap.yaml
+    set:
+      <<: *scim
+      oidc.discoveryUrl: https://idp.example/discovery
+      oidc.displayName: PortSwigger
+      oidc.requireScim: false
+      oidc.blockScimPasswords: true
+    asserts:
+      - notExists:
+          path: data.BSEE_OIDC_ALLOW_LOOPBACK_HTTP

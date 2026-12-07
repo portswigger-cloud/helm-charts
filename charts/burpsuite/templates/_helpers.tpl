@@ -9,6 +9,12 @@
 {{- if and .Values.oidc.enabled $scim.enabled (not (kindIs "bool" $scim.useTls)) -}}
 {{- fail "oidc.scim.useTls must be set to a boolean when SCIM is enabled" -}}
 {{- end -}}
+{{- range $key := list "requireScim" "blockScimPasswords" -}}
+{{- $value := index $.Values.oidc $key -}}
+{{- if not (or (kindIs "invalid" $value) (kindIs "bool" $value)) -}}
+{{- fail (printf "oidc.%s must be a boolean or unset" $key) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

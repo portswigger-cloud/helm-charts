@@ -137,6 +137,8 @@ oidc:
   groupsClaim: groups
   displayName: ""
   scimClaim: ""
+  requireScim: null
+  blockScimPasswords: null
   egressHosts: []
   scim:
     enabled: false
