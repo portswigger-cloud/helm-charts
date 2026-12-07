@@ -20,11 +20,12 @@ DNS and HTTPS on port 443 independently of agentic testing. Include every discov
 host, with no wildcards.
 Optional `displayName` sets the login button label (default "OpenID Connect" in the application).
 
-OIDC with a customer-entered IdP is not available on SaaS. Web pods run a default-deny egress allow-list
-(`egressHosts`), and OIDC needs the server itself to call the IdP for discovery (including the settings-page
-test discovery), JWKS key fetches and the token exchange. Only the IdP configured here is on that list, so an IdP
-entered on the settings page fails until PortSwigger changes the egress rules. SaaS supports the
-deployment-configured PortSwigger IdP only.
+SaaS supports only the deployment-configured PortSwigger IdP for OIDC. A customer-entered IdP (from the settings
+page) is not supported, and its hosts are not added to the egress rules automatically. OIDC needs the server itself
+to call the IdP for discovery (including the settings-page test discovery), JWKS key fetches and the token exchange.
+`egressHosts` adds the configured IdP's hosts to the web pods' default-deny egress allow-list. It supplements the
+base allow-list rather than replacing it, so some provider endpoints may already be reachable, but any IdP endpoint
+not already permitted needs a platform egress change.
 
 Optional `requireScim` and `blockScimPasswords` must be YAML booleans and are rendered only when set and OIDC is enabled,
 as `BSEE_OIDC_REQUIRE_SCIM` and `BSEE_SSO_BLOCK_SCIM_PASSWORDS`. On cloud the application requires SCIM for
