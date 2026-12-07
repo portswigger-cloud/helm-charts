@@ -23,7 +23,7 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   serviceAccountName: {{ include "burpsuite.serviceAccountName" . }}
-  terminationGracePeriodSeconds: 10
+  terminationGracePeriodSeconds: {{ if include "burpsuite.fencedStandby.enabled" . }}{{ int .Values.fencedStandby.terminationGracePeriodSeconds }}{{ else }}10{{ end }}
   securityContext:
     runAsUser: 42877
     fsGroup: 42877
@@ -36,9 +36,9 @@ spec:
     {{- end -}}
     {{- include "burpsuite.enterprise.containerTemplate" . | nindent 4 }}
     {{- include "burpsuite.web.containerTemplate" . | nindent 4 }}
-  {{- with .Values.pod.affinity }}
+  {{- with include "burpsuite.pod.affinity" . }}
   affinity:
-    {{- tpl (toYaml .Values.pod.affinity) . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
   {{- with .Values.pod.nodeSelector }}
   nodeSelector:
@@ -48,9 +48,9 @@ spec:
   tolerations:
   {{- toYaml . | nindent 2 }}
   {{- end }}
-  {{- if .Values.topologySpreadConstraints }}
+  {{- with include "burpsuite.pod.topologySpreadConstraints" . }}
   topologySpreadConstraints:
-    {{- tpl (toYaml .Values.topologySpreadConstraints) . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
   volumes:
   - name: home-burpsuite

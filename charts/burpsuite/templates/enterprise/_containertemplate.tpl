@@ -20,7 +20,7 @@
     httpGet:
       port: ent-health
       path: /health/readiness
-    failureThreshold: {{ .Values.enterprise.startupProbe.failureThreshold }}
+    failureThreshold: {{ include "burpsuite.startupProbeFailureThreshold" (list . .Values.enterprise.startupProbe.failureThreshold) }}
     periodSeconds: {{ .Values.enterprise.startupProbe.periodSeconds }}
     timeoutSeconds: {{ .Values.enterprise.startupProbe.timeoutSeconds }}
   livenessProbe:
@@ -73,6 +73,10 @@
           fieldPath: status.podIP
   {{- with .Values.enterprise.env }}
     {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if include "burpsuite.fencedStandby.enabled" . }}
+    - name: BSEE_HA_LEASE_ENABLED
+      value: "true"
   {{- end }}
   volumeMounts:
   - mountPath: /home/burpsuite
