@@ -13,7 +13,7 @@ tests:
           path: data.BSEE_OIDC_ISSUER
       - notExists:
           path: data.ENABLED_PROFILE_FEATURES
-  - it: enables OIDC and preserves S3 and explicit feature overrides
+  - it: enables OIDC and preserves the S3 feature
     template: web/env-configmap.yaml
     set: &enabled
       oidc.enabled: true
@@ -23,11 +23,10 @@ tests:
       oidc.clientSecretRef.key: client-secret
       ingress.hosts[0].host: instance.example
       aws.s3.enabled: true
-      web.enabledProfileFeatures: [ANOTHER_FEATURE]
     asserts:
       - equal:
           path: data.ENABLED_PROFILE_FEATURES
-          value: ANOTHER_FEATURE,USE_S3_FOR_PROJECT_FILES,SUPPORTS_OIDC_LOGIN
+          value: USE_S3_FOR_PROJECT_FILES
       - equal:
           path: data.BSEE_OIDC_ISSUER
           value: https://idp.example/realms/test
@@ -121,9 +120,17 @@ tests:
     asserts:
       - equal:
           path: data.ENABLED_PROFILE_FEATURES
-          value: ANOTHER_FEATURE,USE_S3_FOR_PROJECT_FILES
+          value: USE_S3_FOR_PROJECT_FILES
       - notExists:
           path: data.BSEE_OIDC_ISSUER
+  - it: sets no profile feature for OIDC
+    template: web/env-configmap.yaml
+    set:
+      <<: *enabled
+      aws.s3.enabled: false
+    asserts:
+      - notExists:
+          path: data.ENABLED_PROFILE_FEATURES
   - it: leaves display name and SCIM unset unless configured
     template: web/env-configmap.yaml
     set: *enabled

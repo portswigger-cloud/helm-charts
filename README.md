@@ -5,23 +5,26 @@ Helm charts and configuration for Burp Enterprise used on-prem and in the cloud
 
 The `burpsuite` chart's `oidc` block is for the cloud dev PR-environment composition only.
 OIDC through this chart is unsupported for on-prem installations and is disabled by default.
-Configure it with the manual `BseeInstance` patch in the [Enterprise procedure](https://github.com/portswigger-engineering/enterprise/blob/261eea4d869114c33bda28c8aef177de4127c4f1/README.md#oidc-login-in-pr-environments).
 
 The composition supplies `oidc`; `oidc.enabled` must be a YAML boolean. Strings, numbers,
 arrays and objects are rejected during rendering.
 
 The client Secret, and with SCIM the bearer token Secret, must exist in the release namespace. Only the web container mounts its value.
-Non-secret settings and `SUPPORTS_OIDC_LOGIN` are passed to web through its ConfigMap.
-S3 and `web.enabledProfileFeatures` overrides are retained. Use `web.enabledProfileFeatures`
-rather than overriding `ENABLED_PROFILE_FEATURES` through `web.env` or `web.envFrom`.
-The application must include generic OIDC support (ENT-12083).
+Non-secret settings are passed to web through its ConfigMap. OIDC needs no profile feature;
+the application must include generic OIDC support (ENT-12083).
 
 Optional `discoveryUrl`, `scopes` and `groupsClaim` configure generic discovery and claims.
 The callback is `https://<first ingress host>/api-internal/oidc/callback`; register that exact URL
 with the IdP. `egressHosts` is consumed by the dev composition's network policy, which allows
 DNS and HTTPS on port 443 independently of agentic testing. Include every discovery/token/JWKS
-host, with no wildcards. It covers only the IdP configured here, not one an admin enters on the settings page.
+host, with no wildcards.
 Optional `displayName` sets the login button label (default "OpenID Connect" in the application).
+
+OIDC with a customer-entered IdP is not available on SaaS. Web pods run a default-deny egress allow-list
+(`egressHosts`), and OIDC needs the server itself to call the IdP for discovery (including the settings-page
+test discovery), JWKS key fetches and the token exchange. Only the IdP configured here is on that list, so an IdP
+entered on the settings page fails until PortSwigger changes the egress rules. SaaS supports the
+deployment-configured PortSwigger IdP only.
 
 Optional `requireScim` and `blockScimPasswords` must be YAML booleans and are rendered only when set and OIDC is enabled,
 as `BSEE_OIDC_REQUIRE_SCIM` and `BSEE_SSO_BLOCK_SCIM_PASSWORDS`. On cloud the application requires SCIM for
