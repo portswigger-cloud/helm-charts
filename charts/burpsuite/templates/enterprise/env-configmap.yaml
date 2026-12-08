@@ -23,7 +23,7 @@ data:
 {{- end }}
   BSEE_INSTALLATION_ENVIRONMENT: {{ .Values.installationEnvironment }}
   BSEE_RUN_MODE: {{ .Values.runMode }}
-  ENTERPRISE_SERVER_OPTS: {{ .Values.enterprise.serverJavaOpts }}
+  ENTERPRISE_SERVER_OPTS: {{ .Values.enterprise.serverJavaOpts }}{{ if include "burpsuite.fencedStandby.enabled" . }} -XX:+ExitOnOutOfMemoryError{{ end }}
   BSEE_BURP_JAVA_OPTS: {{ .Values.enterprise.burpJavaOpts }}
   BSEE_HTTPS_KEYSTORE_LOCATION: /home/burpsuite/keystores/es.keystore
   BSEE_HTTPS_PORT: "8072"

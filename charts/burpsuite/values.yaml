@@ -7,7 +7,8 @@ replicaCount: 1
 # Fenced standby, for the ENG-161 spike. Off by default, and nothing below is rendered while it is off.
 # Runs a second copy of the pod on another node. That copy waits on a lease row in the instance's database
 # and starts the enterprise server only once it holds the lease, so it takes over when the serving pod's
-# node goes. Both containers get BSEE_HA_LEASE_ENABLED=true, which turns that gate on.
+# node goes. Both containers get BSEE_HA_LEASE_ENABLED=true, which turns that gate on, and the enterprise
+# server is set to exit if it runs out of memory, so a server left broken by that cannot keep the lease.
 # Turning this on needs images built with the gate, named in fencedStandby.image; they replace the usual
 # images while it is on, and turning it off puts those back.
 # A standby is never Ready until it takes over, so the Service sends traffic only to the serving pod, but
@@ -19,15 +20,15 @@ replicaCount: 1
 fencedStandby:
   enabled: false
   # Required while enabled: the enterprise and web images built with the lease gate, each a full reference
-  # pinned to a digest, e.g. public.ecr.aws/portswigger/enterprise-server:2026.12.0-spike@sha256:<digest>.
+  # pinned to a digest, e.g. <registry>/portswigger/enterprise-server:<tag>@sha256:<digest>.
   image:
     enterprise: ""
     web: ""
   # The serving pod plus its standbys, each on its own node. Instances that are paused, idle or otherwise
   # not active still scale to 0.
   replicas: 2
-  # Time for the serving pod to stop cleanly and hand the lease back before it is killed. The enterprise
-  # server's own shutdown wait is 10s, which the default of 10 leaves no room for.
+  # Time for the serving pod to stop cleanly and hand the lease back before it is killed. The default of
+  # 10s is too short for that.
   terminationGracePeriodSeconds: 30
   # A standby has no health listener until it holds the lease, so its startup probes fail until then. Both
   # containers get at least this many attempts: 360 x 10s lets a standby wait an hour before Kubernetes

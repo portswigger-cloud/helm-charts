@@ -325,3 +325,29 @@ tests:
       - lengthEqual:
           path: spec.template.spec.topologySpreadConstraints
           count: 1
+
+  - it: should not change the enterprise server's JVM options while the standby is off
+    template: enterprise/env-configmap.yaml
+    asserts:
+      - equal:
+          path: data.ENTERPRISE_SERVER_OPTS
+          value: -Xms1g -Xmx1g
+
+  - it: should make the enterprise server exit on out of memory while the standby is on
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      enterprise:
+        serverJavaOpts: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0
+    asserts:
+      - equal:
+          path: data.ENTERPRISE_SERVER_OPTS
+          value: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError
+        template: enterprise/env-configmap.yaml
+      - equal:
+          path: data.WEB_SERVER_OPTS
+          value: -Xms512m -Xmx512m
+        template: web/env-configmap.yaml
