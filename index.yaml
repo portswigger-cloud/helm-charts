@@ -4441,6 +4441,16 @@ entries:
   scan-controller:
   - apiVersion: v2
     appVersion: 2024.1-15620
+    created: "2026-12-09T09:39:41.522920865Z"
+    description: A Helm chart for Kubernetes
+    digest: ef343fda227c4bfe7eff722d27b2607a94afbc7b74859f4d54c8be4452fd5a98
+    name: scan-controller
+    type: application
+    urls:
+    - https://github.com/portswigger-cloud/helm-charts/releases/download/scan-controller-0.4.18/scan-controller-0.4.18.tgz
+    version: 0.4.18
+  - apiVersion: v2
+    appVersion: 2024.1-15620
     created: "2026-11-09T11:43:41.724314624Z"
     description: A Helm chart for Kubernetes
     digest: 2aab3688109d2413028fe3d8e71eb3c1df1a6fff4596291df119432673b7b22c
@@ -4949,4 +4959,4 @@ entries:
     urls:
     - https://github.com/portswigger-cloud/helm-charts/releases/download/scan-controller-0.0.0-alpha.1/scan-controller-0.0.0-alpha.1.tgz
     version: 0.0.0-alpha.1
-generated: "2026-12-09T06:34:58.85048031Z"
+generated: "2026-12-09T09:39:41.523217693Z"
