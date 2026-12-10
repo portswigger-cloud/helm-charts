@@ -214,6 +214,7 @@ toolbox:
           serviceAccount: {{ include "scan-controller.fullname" . }}-toolbox
           serviceAccountName: {{ include "scan-controller.fullname" . }}-toolbox
           automountServiceAccountToken: false
+          shareProcessNamespace: true
           securityContext:
             runAsNonRoot: true
             seccompProfile:
