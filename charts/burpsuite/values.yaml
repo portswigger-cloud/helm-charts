@@ -267,7 +267,8 @@ aws:
 
 agenticTesting:
   # The licence's product configuration decides whether an instance can run agentic tests. Emergency
-  # only: true turns agentic testing off on both servers even when the licence allows it.
+  # only: true turns agentic testing off on both servers even when the licence allows it. Turning it
+  # on or off restarts the instance, and it does not stop agentic tests already running.
   killSwitch: false
   # Read by the web server and the enterprise server.
   instance:
