@@ -153,11 +153,6 @@ scanner:
           {{- end }}
 
 toolbox:
-  # Provisions the toolbox job template for the scan controller. Off by default: with it unset the
-  # controller starts normally and refuses toolbox launches, so a chart upgrade cannot enable the
-  # feature in an environment that has not asked for it.
-  enabled: false
-
   nodeSelector:
     kubernetes.io/arch: amd64
   tolerations: []
