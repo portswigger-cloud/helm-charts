@@ -1,0 +1,44 @@
+suite: Exit on out of memory
+templates:
+  - enterprise/env-configmap.yaml
+  - web/env-configmap.yaml
+tests:
+  - it: should make web exit on a Java heap out of memory error
+    template: web/env-configmap.yaml
+    asserts:
+      - equal:
+          path: data.WEB_SERVER_OPTS
+          value: -Xms512m -Xmx512m -XX:+ExitOnOutOfMemoryError
+  - it: should make enterprise exit on a Java heap out of memory error
+    template: enterprise/env-configmap.yaml
+    asserts:
+      - equal:
+          path: data.ENTERPRISE_SERVER_OPTS
+          value: -Xms1g -Xmx1g -XX:+ExitOnOutOfMemoryError
+  - it: should append the flag to the sizes the composition sets
+    set:
+      web:
+        serverJavaOpts: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0
+      enterprise:
+        serverJavaOpts: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0
+    asserts:
+      - equal:
+          path: data.WEB_SERVER_OPTS
+          value: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError
+        template: web/env-configmap.yaml
+      - equal:
+          path: data.ENTERPRISE_SERVER_OPTS
+          value: -XX:InitialRAMPercentage=75.0 -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError
+        template: enterprise/env-configmap.yaml
+  - it: should not repeat the flag when the fenced standby is on
+    template: enterprise/env-configmap.yaml
+    set:
+      fencedStandby:
+        enabled: true
+        image:
+          enterprise: public.ecr.aws/portswigger/enterprise-server:spike@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          web: public.ecr.aws/portswigger/web-server:spike@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: data.ENTERPRISE_SERVER_OPTS
+          value: -Xms1g -Xmx1g -XX:+ExitOnOutOfMemoryError
